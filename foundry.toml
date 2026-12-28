@@ -14,3 +14,4 @@ runs = 512
 
 [fmt]
 line_length = 100
+ignore = ["lib/**"]

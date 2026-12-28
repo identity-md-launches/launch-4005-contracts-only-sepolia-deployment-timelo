@@ -95,12 +95,16 @@ contract TimeLockMerkleDropH15 is ReentrancyGuard {
 
     /// @notice Records the caller once per index during [UNLOCK_AT, EXPIRES_AT).
     /// @dev Checks are intentionally ordered: start, expiry, duplicate index, proof.
+    ///      An empty proof is always rejected here: with no siblings, MerkleProof.verify
+    ///      only accepts the public MERKLE_ROOT itself, which proves membership of nothing.
     ///      A valid leaf can be reused at different indices; indices have no upper bound.
     function claim(uint256 index, bytes32 leaf, bytes32[] calldata proof) external {
         if (block.timestamp < UNLOCK_AT) revert NotYetUnlocked();
         if (block.timestamp >= EXPIRES_AT) revert DropExpired();
         if (isClaimed(index)) revert AlreadyClaimed();
-        if (!MerkleProof.verify(proof, MERKLE_ROOT, leaf)) revert InvalidProof();
+        if (proof.length == 0 || !MerkleProof.verify(proof, MERKLE_ROOT, leaf)) {
+            revert InvalidProof();
+        }
 
         _claimedBitmap[index >> 8] |= uint256(1) << (index & 255);
         // The expiry check bounds this cast to values below EXPIRES_AT (< 2**64).

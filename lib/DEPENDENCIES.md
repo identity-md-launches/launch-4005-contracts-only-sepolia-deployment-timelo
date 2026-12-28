@@ -22,3 +22,6 @@ sha256sum -c lib/SHA256SUMS
 The upstream forge-std v1.9.7 tar archive downloaded from
 `https://codeload.github.com/foundry-rs/forge-std/tar.gz/refs/tags/v1.9.7` had SHA-256
 `45157353ab49eab01d294565866731e599b32401757229689ee459aa26b7ee94`.
+
+`foundry.toml` sets `[fmt] ignore = ["lib/**"]` so `forge fmt` never rewrites these
+files; run the checksum check above after any formatting pass.

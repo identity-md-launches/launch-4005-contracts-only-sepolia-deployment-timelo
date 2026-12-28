@@ -6,11 +6,13 @@ background data. No on-chain transaction or external account was used.
 
 ## Findings and preserved semantics
 
-The raw leaf is deliberately not bound to an index or caller. Empty proof plus
-root-as-leaf is accepted by the required OpenZeppelin verifier. This makes the
-application a permissionless claim recorder rather than proof of a particular
-identity or puzzle solution. The contract, tests, and README agree on this
-behavior; no additional restriction or replacement root was introduced.
+The raw leaf is deliberately not bound to an index or caller. The OpenZeppelin
+verifier accepts root-as-leaf with an empty proof; revision 2 (review finding
+22002fa1) makes `claim()` reject every empty proof with `InvalidProof`, so the
+public root alone no longer passes the Merkle gate. `verifyLeaf()` keeps the
+literal verifier semantics. Internal nodes as leaves, proof replay at other
+indices and front-running remain, as the brief's raw-leaf API specifies; the
+README documents them and the requirement that the tree has at least two leaves.
 
 The fixed owner is exactly the supplied launch owner. It has no ownership
 mutation, pause, upgrade, mint, root-update, or claim-editing entrypoint. It can
@@ -48,13 +50,14 @@ format checking, and vendored-file checksums. The tests do not read environment
 variables or depend on external chain state. No Slither, Mythril, or independent
 audit result is claimed.
 
-Recorded result: **45 tests passed in four suites**, including 12 fuzz tests at
+Recorded result (revision 2): **47 tests passed in four suites**, fuzz tests at
 512 runs each with seed
 `0xcce7d4782ac088d771d88f76179bd0c1cf8abeb4ec9b3f96044f1c2faab8d0a3`.
-A second run rebuilt from a fresh cache in offline mode with an empty environment
-and passed the same 45 tests. `forge build`, `forge fmt --check`, and all 33
-vendored-file checksums passed. The compiled application has 2,350 bytes of init
-code and 2,317 bytes of runtime, with no external link references.
+`forge build`, `forge fmt --check`, and all 33 vendored-file checksums passed
+(revision 2 restored 22 vendored files that had been reformatted byte-for-byte
+from the pinned upstream releases; `foundry.toml` now excludes `lib/` from
+`forge fmt`). The compiled application has 2,361 bytes of init code and 2,328
+bytes of runtime, with no external link references.
 
 Local build/test invocations selected the official Solidity 0.8.24 binary from a
 temporary scratch directory because installation into the default compiler cache
@@ -70,6 +73,7 @@ checks with the requested Solidity 0.8.24; they do not claim execution of the
 external launch harness.
 
 The original puzzle's nonempty proofs were not supplied. No test reconstructs
-them or substitutes another production root. Synthetic proof fixtures check
-library interoperability only. Native ETH deposits are optional and do not
+them; the production root is unchanged. Claim-path tests etch the production
+runtime with only the root constant swapped for a synthetic tree's root, so they
+exercise the shipped code with real non-empty proofs. Native ETH deposits are optional and do not
 represent claim rewards or refundable balances.

@@ -43,10 +43,7 @@ contract MerkleProofCompatibilityTest is DropTestBase {
         for (uint256 i; i < proof.length; ++i) {
             result = _pair(result, proof[i]);
         }
-        assertEq(drop.verifyLeaf(leaf, proof), result == ROOT);
-    }
-
-    function _pair(bytes32 a, bytes32 b) private pure returns (bytes32) {
-        return a < b ? keccak256(abi.encode(a, b)) : keccak256(abi.encode(b, a));
+        assertEq(production.verifyLeaf(leaf, proof), result == ROOT);
+        assertEq(drop.verifyLeaf(leaf, proof), result == _syntheticRoot());
     }
 }

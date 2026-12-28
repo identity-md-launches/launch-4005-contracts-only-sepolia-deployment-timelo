@@ -11,6 +11,17 @@ abstract contract DropTestBase is Test {
         0x2480f0db2c27316ba2779093adaf1c2b8e693f75b4a95f2af80003274d6525a2;
     address internal constant OWNER = 0x293a101C65A367263141E0F354f1c6fCD190CEf3;
 
+    // Synthetic four-leaf sorted-pair tree used only by local tests. The brief supplies
+    // the Hour 15 root but no leaf/proof dataset, so no real non-empty proof exists here.
+    bytes32 internal constant LEAF_A = keccak256("local fixture A");
+    bytes32 internal constant LEAF_B = keccak256("local fixture B");
+    bytes32 internal constant LEAF_C = keccak256("local fixture C");
+    bytes32 internal constant LEAF_D = keccak256("local fixture D");
+
+    /// @dev Production deployment, unmodified, with the brief's MERKLE_ROOT.
+    TimeLockMerkleDropH15 internal production;
+    /// @dev Production runtime bytecode with only the 32-byte root constant replaced
+    ///      by the synthetic tree's root, so claims can use real non-empty proofs.
     TimeLockMerkleDropH15 internal drop;
     address internal alice;
     address internal bob;
@@ -26,28 +37,66 @@ abstract contract DropTestBase is Test {
 
     function setUp() public virtual {
         vm.warp(START - 100);
+        production = new TimeLockMerkleDropH15();
         drop = new TimeLockMerkleDropH15();
+        vm.etch(address(drop), _patchRoot(address(drop).code, ROOT, _syntheticRoot()));
         alice = makeAddr("alice");
         bob = makeAddr("bob");
     }
 
-    /// @dev The brief supplies a root, but no original leaf/proof dataset.
-    ///      OpenZeppelin accepts root-as-leaf with an empty proof. This exercises
-    ///      the unmodified production contract; it is not an original puzzle proof.
-    function _acceptedProof() internal pure returns (bytes32[] memory) {
+    function _pair(bytes32 a, bytes32 b) internal pure returns (bytes32) {
+        return a < b ? keccak256(abi.encode(a, b)) : keccak256(abi.encode(b, a));
+    }
+
+    function _syntheticRoot() internal pure returns (bytes32) {
+        return _pair(_pair(LEAF_A, LEAF_B), _pair(LEAF_C, LEAF_D));
+    }
+
+    /// @dev Accepted pair for the patched instance: LEAF_A with proof [LEAF_B, hash(C,D)].
+    function _acceptedProof() internal pure returns (bytes32[] memory proof) {
+        proof = new bytes32[](2);
+        proof[0] = LEAF_B;
+        proof[1] = _pair(LEAF_C, LEAF_D);
+    }
+
+    function _emptyProof() internal pure returns (bytes32[] memory) {
         return new bytes32[](0);
+    }
+
+    /// @dev Replaces every occurrence of `from` in `code` with `to`; requires at least one.
+    function _patchRoot(bytes memory code, bytes32 from, bytes32 to)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        uint256 replaced;
+        for (uint256 i; i + 32 <= code.length; ++i) {
+            bytes32 word;
+            assembly {
+                word := mload(add(add(code, 32), i))
+            }
+            if (word == from) {
+                assembly {
+                    mstore(add(add(code, 32), i), to)
+                }
+                ++replaced;
+                i += 31;
+            }
+        }
+        require(replaced != 0, "root constant not found in runtime");
+        return code;
     }
 
     function _claim(uint256 index, address claimant) internal {
         vm.prank(claimant);
-        drop.claim(index, ROOT, _acceptedProof());
+        drop.claim(index, LEAF_A, _acceptedProof());
     }
 
     function _assertRecord(uint256 index, address claimant, uint64 time) internal view {
         (address storedClaimant, bytes32 storedLeaf, uint64 storedTime) = drop.claimRecord(index);
         assertTrue(drop.isClaimed(index));
         assertEq(storedClaimant, claimant);
-        assertEq(storedLeaf, ROOT);
+        assertEq(storedLeaf, LEAF_A);
         assertEq(storedTime, time);
     }
 

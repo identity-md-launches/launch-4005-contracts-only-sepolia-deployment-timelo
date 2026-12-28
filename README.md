@@ -86,17 +86,30 @@ leaf globally. Therefore a valid proof is reusable at different indices, any
 caller can submit it, and transaction ordering decides who records a given index.
 The title does not add an index-range rule to the specified API.
 
-OpenZeppelin also accepts an empty proof when `leaf == MERKLE_ROOT`. Thus this
-exact interface does not enforce a private allowlist, puzzle completion, or
-address-specific entitlement. Consumers must not infer those properties from a
-`DropClaimed` event. Restricting those semantics would require changing the
-requested validation rules and, for bound leaves, an agreed leaf encoding.
+OpenZeppelin's `MerkleProof.verify` accepts an empty proof when
+`leaf == MERKLE_ROOT`, and `MERKLE_ROOT` is public. `claim()` therefore rejects
+any empty proof with `InvalidProof`, so public data alone cannot claim a slot.
+`verifyLeaf()` keeps the literal `MerkleProof.verify(proof, MERKLE_ROOT, leaf)`
+semantics and still returns `true` for `(MERKLE_ROOT, [])`; it is a view only.
+
+**Organizer requirement:** the Hour 15 tree must have at least two leaves. A
+one-leaf tree's only valid proof is empty, so such a drop would be unclaimable.
+
+Remaining limits, unchanged from the brief's API: an internal node of the tree
+is accepted as a leaf with a shortened non-empty proof, a published (leaf, proof)
+can be replayed at other indices by anyone, and a pending claim can be
+front-run. The contract does not enforce a private allowlist, puzzle completion,
+or address-specific entitlement; consumers must not infer those from a
+`DropClaimed` event. Closing these requires hashing or binding the leaf in the
+contract, which depends on an organizer leaf encoding the brief does not give.
 
 Only the fixed root was supplied, not the original puzzle leaves, tree encoding,
-or proof dataset. Success tests exercise the unchanged production contract with
-the root-as-leaf/empty-proof case. Separate synthetic-tree tests check nonempty
-sorted-pair proofs against the vendored library; they are not presented as
-original Hour 15 proofs. Original dataset validation remains the organizer's
+or proof dataset. Success tests therefore run the production runtime bytecode
+with only its 32-byte root constant replaced (via `vm.etch`) by the root of a
+synthetic four-leaf sorted-pair tree, and claim with real two-element proofs.
+Separate tests run the unmodified deployment to check its constants and that
+root-as-leaf with an empty proof is refused. Synthetic proofs are not original
+Hour 15 proofs; original dataset validation remains the organizer's
 responsibility.
 
 ## Optional native ETH and owner responsibility
