@@ -340,4 +340,49 @@ contract TimeLockMerkleDropH15Test is DropTestBase {
         vm.expectRevert(TimeLockMerkleDropH15.InvalidProof.selector);
         drop.claim(9, LEAF_A, bad);
     }
+
+    /// @dev The instance the claim tests use is the shipped runtime apart from its root.
+    function test_syntheticRootInstanceIsProductionRuntimeExceptRoot() public view {
+        assertNotEq(address(drop).codehash, address(production).codehash);
+        bytes memory restored = _patchRoot(address(drop).code, _syntheticRoot(), ROOT);
+        assertEq(keccak256(restored), address(production).codehash);
+    }
+
+    /// @dev Proof length is not fixed by the brief: every non-empty depth must be claimable.
+    function testFuzz_claimAcceptsGenuineProofOfAnyDepthAndRejectsWrongSibling(
+        bytes32 leaf,
+        bytes32 siblingSeed,
+        uint256 depthSeed,
+        uint256 corruptSeed,
+        uint256 timeSeed
+    ) public {
+        bytes32[] memory proof = new bytes32[](bound(depthSeed, 1, 16));
+        bytes32 root = leaf;
+        for (uint256 i; i < proof.length; ++i) {
+            proof[i] = keccak256(abi.encode(siblingSeed, i));
+            root = _pair(root, proof[i]);
+        }
+        vm.etch(address(drop), _patchRoot(address(production).code, ROOT, root));
+        uint256 timestamp = bound(timeSeed, START, END - 1);
+        vm.warp(timestamp);
+
+        uint256 corrupt = bound(corruptSeed, 0, proof.length - 1);
+        proof[corrupt] ^= bytes32(uint256(1));
+        vm.prank(alice);
+        vm.expectRevert(TimeLockMerkleDropH15.InvalidProof.selector);
+        drop.claim(15, leaf, proof);
+        _assertUnclaimed(15);
+
+        proof[corrupt] ^= bytes32(uint256(1));
+        assertTrue(drop.verifyLeaf(leaf, proof));
+        vm.expectEmit(true, true, true, true, address(drop));
+        emit DropClaimed(15, 15, alice, leaf, uint64(timestamp));
+        vm.prank(alice);
+        drop.claim(15, leaf, proof);
+        (address claimant, bytes32 storedLeaf, uint64 claimedAt) = drop.claimRecord(15);
+        assertTrue(drop.isClaimed(15));
+        assertEq(claimant, alice);
+        assertEq(storedLeaf, leaf);
+        assertEq(claimedAt, uint64(timestamp));
+    }
 }

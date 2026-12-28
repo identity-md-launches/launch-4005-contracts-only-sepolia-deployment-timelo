@@ -26,16 +26,20 @@ contract RefundingSweepReceiver {
 
 contract ClaimingSweepReceiver {
     TimeLockMerkleDropH15 private immutable vault;
+    bytes32 private leaf;
+    bytes32[] private proof;
     bool public claimSucceeded;
     bytes public claimError;
 
-    constructor(TimeLockMerkleDropH15 vault_) {
+    constructor(TimeLockMerkleDropH15 vault_, bytes32 leaf_, bytes32[] memory proof_) {
         vault = vault_;
+        leaf = leaf_;
+        proof = proof_;
     }
 
     receive() external payable {
-        (claimSucceeded, claimError) = address(vault)
-            .call(abi.encodeCall(vault.claim, (256, vault.MERKLE_ROOT(), new bytes32[](0))));
+        (claimSucceeded, claimError) =
+            address(vault).call(abi.encodeCall(vault.claim, (256, leaf, proof)));
     }
 }
 
@@ -96,7 +100,7 @@ contract TimeLockMerkleDropH15CallbacksTest is DropTestBase {
     }
 
     function test_sweepCallbackCannotCreateClaimAtExpiry() public {
-        ClaimingSweepReceiver receiver = new ClaimingSweepReceiver(drop);
+        ClaimingSweepReceiver receiver = new ClaimingSweepReceiver(drop, LEAF_A, _acceptedProof());
         _fund(1 ether);
         vm.warp(END);
         vm.prank(OWNER);

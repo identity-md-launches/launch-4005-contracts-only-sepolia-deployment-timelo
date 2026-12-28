@@ -59,6 +59,22 @@ abstract contract DropTestBase is Test {
         proof[1] = _pair(LEAF_C, LEAF_D);
     }
 
+    /// @dev Every member of the synthetic tree with its own genuine two-sibling proof.
+    function _syntheticMembers()
+        internal
+        pure
+        returns (bytes32[] memory leaves, bytes32[][] memory proofs)
+    {
+        leaves = new bytes32[](4);
+        (leaves[0], leaves[1], leaves[2], leaves[3]) = (LEAF_A, LEAF_B, LEAF_C, LEAF_D);
+        proofs = new bytes32[][](4);
+        for (uint256 i; i < 4; ++i) {
+            proofs[i] = new bytes32[](2);
+            proofs[i][0] = leaves[i ^ 1];
+            proofs[i][1] = i < 2 ? _pair(LEAF_C, LEAF_D) : _pair(LEAF_A, LEAF_B);
+        }
+    }
+
     function _emptyProof() internal pure returns (bytes32[] memory) {
         return new bytes32[](0);
     }

@@ -25,14 +25,13 @@ contract DropInvariantHandler is Test {
     uint256 public constant START = 1_798_704_000;
     uint256 public constant END = 1_798_790_400;
     uint256 public constant INITIAL_FUNDS = type(uint96).max;
-    bytes32 public constant ROOT =
-        0x2480f0db2c27316ba2779093adaf1c2b8e693f75b4a95f2af80003274d6525a2;
     address public constant OWNER = 0x293a101C65A367263141E0F354f1c6fCD190CEf3;
 
     struct ExpectedClaim {
         bool claimed;
         address claimant;
         uint64 claimedAt;
+        bytes32 leaf;
     }
 
     TimeLockMerkleDropH15 public immutable drop;
@@ -41,6 +40,11 @@ contract DropInvariantHandler is Test {
     uint256 public immutable initialOwnerBalance;
     StorageWritingReceiver public immutable receiver;
     RejectingReceiver public immutable rejector;
+
+    /// @dev Root and genuine (leaf, non-empty proof) pairs of the tree `drop` was built for.
+    bytes32 public immutable treeRoot;
+    bytes32[] private memberLeaves;
+    bytes32[][] private memberProofs;
 
     address[3] public actors;
     uint256[] public indices;
@@ -62,8 +66,19 @@ contract DropInvariantHandler is Test {
     uint256 public receiverCallbacks;
     uint256 public ownerCallbacks;
 
-    constructor(TimeLockMerkleDropH15 drop_, uint256 horizon_) {
+    constructor(
+        TimeLockMerkleDropH15 drop_,
+        uint256 horizon_,
+        bytes32 treeRoot_,
+        bytes32[] memory leaves,
+        bytes32[][] memory proofs
+    ) {
         drop = drop_;
+        treeRoot = treeRoot_;
+        for (uint256 i; i < leaves.length; ++i) {
+            memberLeaves.push(leaves[i]);
+            memberProofs.push(proofs[i]);
+        }
         horizon = horizon_;
         clock = block.timestamp;
         payee = makeAddr("invariant sweep recipient");
@@ -147,14 +162,18 @@ contract DropInvariantHandler is Test {
         _check(address(drop).balance == beforeBalance + amount, "forced deposit balance");
     }
 
-    /// @dev Valid fixture: root plus empty proof, as required by raw OZ verification.
-    /// Invalid fixtures are deliberately different; the original tree is not invented.
+    /// @dev Mode 0 claims as a tree member with its non-empty proof. The others must be
+    /// rejected: 1 is a wrong leaf, 2 a wrong sibling, 3 the public root with no proof.
     function claim(uint256 indexSeed, uint256 actorSeed, uint8 proofSeed) external {
         uint256 index = indices[indexSeed % indices.length];
         address actor = actors[actorSeed % actors.length];
-        uint256 proofMode = proofSeed % 3;
-        bytes32 leaf = proofMode == 1 ? ROOT ^ bytes32(uint256(1)) : ROOT;
-        bytes32[] memory proof = new bytes32[](proofMode == 2 ? 1 : 0);
+        uint256 proofMode = proofSeed % 4;
+        uint256 member = (proofSeed / 4) % memberLeaves.length;
+        bytes32 leaf = memberLeaves[member];
+        bytes32[] memory proof = memberProofs[member];
+        if (proofMode == 1) leaf ^= bytes32(uint256(1));
+        if (proofMode == 2) proof[0] ^= bytes32(uint256(1));
+        if (proofMode == 3) (leaf, proof) = (treeRoot, new bytes32[](0));
         ExpectedClaim memory previous = expectedClaims[index];
 
         bytes4 expectedError;
@@ -178,7 +197,7 @@ contract DropInvariantHandler is Test {
         } else {
             _check(ok && result.length == 0, "valid claim failed");
             if (ok) {
-                expectedClaims[index] = ExpectedClaim(true, actor, uint64(clock));
+                expectedClaims[index] = ExpectedClaim(true, actor, uint64(clock), leaf);
                 ++successfulClaims;
             }
         }

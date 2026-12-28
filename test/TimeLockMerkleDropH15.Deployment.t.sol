@@ -42,7 +42,7 @@ contract TimeLockMerkleDropH15DeploymentTest is DropTestBase {
     /// @dev Mirrors the supplied floor's executable-opcode walk, under the
     ///      application's explicitly requested compiler version (0.8.24).
     function test_runtimeFitsDeploymentLimitsAndHasNoEscapeOpcodes() public view {
-        bytes memory code = address(drop).code;
+        bytes memory code = address(production).code;
         assertGt(code.length, 0);
         assertLe(code.length, 24_576);
         assertLe(type(TimeLockMerkleDropH15).creationCode.length, 49_152);

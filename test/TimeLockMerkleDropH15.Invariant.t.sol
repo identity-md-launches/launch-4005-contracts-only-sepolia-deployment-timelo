@@ -11,7 +11,8 @@ abstract contract DropInvariantTestBase is DropTestBase {
     function setUp() public virtual override {
         super.setUp();
         vm.warp(_initialTime());
-        handler = new DropInvariantHandler(drop, _horizon());
+        (bytes32[] memory leaves, bytes32[][] memory proofs) = _syntheticMembers();
+        handler = new DropInvariantHandler(drop, _horizon(), _syntheticRoot(), leaves, proofs);
         bytes4[] memory selectors = new bytes4[](7);
         selectors[0] = handler.advanceTime.selector;
         selectors[1] = handler.deposit.selector;
@@ -53,12 +54,13 @@ abstract contract DropInvariantTestBase is DropTestBase {
         uint256 count;
         for (uint256 i; i < handler.indexCount(); ++i) {
             uint256 index = handler.indices(i);
-            (bool claimed, address actor, uint64 time) = handler.expectedClaims(index);
+            (bool claimed, address actor, uint64 time, bytes32 expectedLeaf) =
+                handler.expectedClaims(index);
             (address actualActor, bytes32 leaf, uint64 actualTime) = drop.claimRecord(index);
             assertEq(drop.isClaimed(index), claimed, "claimed flag differs from history");
             assertEq(actualActor, actor, "first claimant changed");
             assertEq(actualTime, time, "first timestamp changed");
-            assertEq(leaf, claimed ? ROOT : bytes32(0), "claim leaf differs from history");
+            assertEq(leaf, expectedLeaf, "claim leaf differs from history");
             if (claimed) {
                 ++count;
                 assertGe(time, START);
@@ -79,12 +81,12 @@ abstract contract DropInvariantTestBase is DropTestBase {
         assertEq(drop.DROP_HOUR(), 15);
         assertEq(drop.UNLOCK_AT(), START);
         assertEq(drop.EXPIRES_AT(), END);
-        assertEq(drop.MERKLE_ROOT(), ROOT);
+        assertEq(drop.MERKLE_ROOT(), _syntheticRoot());
         assertEq(drop.owner(), OWNER);
         assertEq(drop.symbol(), "TLMD15");
         assertEq(drop.totalSupply(), 0);
-        assertTrue(drop.verifyLeaf(ROOT, _acceptedProof()));
-        assertFalse(drop.verifyLeaf(ROOT ^ bytes32(uint256(1)), _acceptedProof()));
+        assertTrue(drop.verifyLeaf(LEAF_A, _acceptedProof()));
+        assertFalse(drop.verifyLeaf(LEAF_A ^ bytes32(uint256(1)), _acceptedProof()));
     }
 }
 
@@ -108,10 +110,11 @@ contract TimeLockMerkleDropH15LifecycleInvariantTest is DropInvariantTestBase {
         handler.sweepAsOwner(0); // Not expired.
         handler.advanceTime(1);
         handler.claim(12, 0, 1); // Invalid leaf.
-        handler.claim(12, 0, 2); // Nonempty invalid proof.
+        handler.claim(12, 0, 2); // Wrong sibling.
+        handler.claim(12, 0, 3); // Public root with an empty proof.
         handler.claim(12, 0, 0); // Index 255, first claim.
         handler.claim(12, 1, 0); // Duplicate from another actor.
-        handler.claim(13, 2, 0); // Index 256, adjacent bitmap word.
+        handler.claim(13, 2, 4); // Index 256, adjacent bitmap word, another leaf.
         handler.sweepAsNonOwner(0, 0);
         invariant_bitmapAndRecordsMatchFirstSuccessfulClaim();
 
@@ -133,7 +136,7 @@ contract TimeLockMerkleDropH15LifecycleInvariantTest is DropInvariantTestBase {
         assertEq(handler.deposits(), 2);
         assertEq(handler.forcedDeposits(), 2);
         assertEq(handler.successfulClaims(), 2);
-        assertEq(handler.rejectedClaims(), 5);
+        assertEq(handler.rejectedClaims(), 6);
         assertEq(handler.successfulSweeps(), 4);
         assertEq(handler.rejectedSweeps(), 6);
         assertEq(handler.ownerCallbacks(), 1);

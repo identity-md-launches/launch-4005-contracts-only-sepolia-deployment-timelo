@@ -13,10 +13,10 @@ they do not introduce an allowlist, a 30-index cap, or token/share economics.
 
 | Perspective | Property and source location | Coverage |
 | --- | --- | --- |
-| Conservation | Native ETH deposited equals the vault balance plus completed payouts; claims move no value (`src/TimeLockMerkleDropH15.sol:57`, `:99`, `:116`). | Independent deposit/payout ledger, donor balances, recipient balances and callbacks, ordinary and forced deposits. |
-| State transitions | First successful claim fixes claimant, leaf and timestamp; rejected calls do not consume indices; expiry never reopens with increasing time (`:72`, `:76`, `:81`, `:99`). | Boolean model independent of bitmap arithmetic, exact error checks, 24 indices across low/high bitmap word boundaries. |
-| Round trips and narrowing | Repeated deposit/sweep cycles conserve every wei; a successful claim's timestamp fits uint64 because it precedes expiry (`:105`, `:116`). | Lifecycle campaign, repeated sweeps, one-wei round trip, fuzzed callback refunds. There are no share conversions or rounding rules to impose. |
-| Adversarial sequences | Unauthorized/premature sweeps fail; receiver failure is atomic and retryable; an authorized recursive sweep is rejected (`:48`, `:116`). | Caller/recipient matrix, rejecting receiver, owner callback, retry after revert, refund followed by revert, claim attempted from a sweep callback. |
+| Conservation | Native ETH deposited equals the vault balance plus completed payouts; claims move no value (`src/TimeLockMerkleDropH15.sol:57`, `:101`, `:120`). | Independent deposit/payout ledger, donor balances, recipient balances and callbacks, ordinary and forced deposits. |
+| State transitions | First successful claim fixes claimant, leaf and timestamp; rejected calls do not consume indices; expiry never reopens with increasing time (`:72`, `:76`, `:81`, `:101`). | Boolean model independent of bitmap arithmetic, exact error checks, 24 indices across low/high bitmap word boundaries. |
+| Round trips and narrowing | Repeated deposit/sweep cycles conserve every wei; a successful claim's timestamp fits uint64 because it precedes expiry (`:111`, `:120`). | Lifecycle campaign, repeated sweeps, one-wei round trip, fuzzed callback refunds. There are no share conversions or rounding rules to impose. |
+| Adversarial sequences | Unauthorized/premature sweeps fail; receiver failure is atomic and retryable; an authorized recursive sweep is rejected (`:48`, `:120`). | Caller/recipient matrix, rejecting receiver, owner callback, retry after revert, refund followed by revert, claim attempted from a sweep callback. |
 | Protocol-specific rules | Metadata, root, owner, and time constants stay fixed; supply stays zero (`:12`, `:59`, `:63`, `:68`, `:92`). | Invariant checks after random calls, with existing constructor/interface tests retained. |
 
 ## Invariant harness
@@ -29,8 +29,9 @@ campaigns, each configured inline for 256 runs and 96 actions per run:
 - Open window: starts at unlock and caps time at expiry minus one, keeping
   successful claims and duplicate attempts reachable throughout long sequences.
 
-The seven handler actions send ETH, force-send ETH, claim with valid/invalid
-fixtures, advance time, or sweep with different callers/recipients. Three funded
+The seven handler actions send ETH, force-send ETH, claim (as any of four tree
+members with a genuine proof, or with a wrong leaf, a wrong sibling, or the
+public root and an empty proof), advance time, or sweep with different callers/recipients. Three funded
 actors spend only their original balances; the harness does not replenish them
 or overwrite the vault's balance. Amounts are bounded by the independent donor
 ledger, and time advances by at most six hours per action. There are no discarded
@@ -64,10 +65,14 @@ expiry. The refund amount is fuzzed from zero to the entire transferred balance.
 
 ## Scope and execution
 
-No original Hour 15 leaf/proof dataset was supplied. Successful production calls
-use the specified raw OpenZeppelin verifier's root-as-leaf/empty-proof case.
-No replacement root, mocked verifier, or reconstructed puzzle proof is used.
-These tests do not establish puzzle completion or address-specific entitlement.
+No original Hour 15 leaf/proof dataset was supplied, so no test shows a claim
+against the real root succeeding. Every successful claim runs the production
+runtime with only its 32-byte root constant replaced by a synthetic tree's root,
+and uses a genuine non-empty proof; a test restores the constant and checks that
+the code hash equals production's. Proof depths 1 to 16 are fuzzed, each with a
+wrong-sibling rejection. The unmodified deployment is used for the root constant,
+bytecode limits, and rejection of the public root with an empty proof. These tests
+do not establish puzzle completion or address-specific entitlement.
 
 All dependencies are already vendored. No RPC, fork, network, FFI, environment
 mutation, or new dependency is required. Run:

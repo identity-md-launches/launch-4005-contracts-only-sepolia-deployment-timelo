@@ -96,16 +96,16 @@ contract TimeLockMerkleDropH15WalletGasTest is DropTestBase, WalletGas {
     function test_walletGasClaimsInNewAndExistingBitmapWords() public {
         vm.warp(START);
         assertSameAtWalletGas(
-            alice, address(drop), abi.encodeCall(drop.claim, (255, ROOT, _acceptedProof()))
+            alice, address(drop), abi.encodeCall(drop.claim, (255, LEAF_A, _acceptedProof()))
         );
         _assertUnclaimed(255);
         _claim(255, alice);
 
         assertSameAtWalletGas(
-            bob, address(drop), abi.encodeCall(drop.claim, (254, ROOT, _acceptedProof()))
+            bob, address(drop), abi.encodeCall(drop.claim, (254, LEAF_A, _acceptedProof()))
         );
         assertSameAtWalletGas(
-            bob, address(drop), abi.encodeCall(drop.claim, (256, ROOT, _acceptedProof()))
+            bob, address(drop), abi.encodeCall(drop.claim, (256, LEAF_A, _acceptedProof()))
         );
         _assertRecord(255, alice, uint64(START));
         _assertUnclaimed(254);
