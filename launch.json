@@ -1,0 +1,10 @@
+{
+  "kind": "evm_contracts",
+  "contracts": [
+    {
+      "contract": "TimeLockMerkleDropH15",
+      "constructorArgs": []
+    }
+  ],
+  "notes": "Contracts-only Sepolia deployment of the standalone Solidity 0.8.24 TimeLockMerkleDropH15 for cee.wtf #simsanta: Hour 15 — Thirty Binary Slots for Twenty-Six Morse Letters. The nonpayable, zero-argument constructor has no timestamp restriction. Constants: DROP_HOUR=15; UNLOCK_AT=1798704000 (2026-12-31T08:00:00Z); EXPIRES_AT=1798790400 (2027-01-01T08:00:00Z); MERKLE_ROOT=0x2480f0db2c27316ba2779093adaf1c2b8e693f75b4a95f2af80003274d6525a2. Claims are open for exactly 86400 seconds, inclusive of unlock and exclusive of expiry, and record raw Merkle leaves once per index using a packed bitmap. Symbol TLMD15; totalSupply() returns 0. Non-token, non-pausable, non-upgradeable, zero fees. The fixed owner 0x293a101C65A367263141E0F354f1c6fCD190CEf3 has only the ReentrancyGuard-protected sweepAfterExpiry privilege for optional native ETH at or after expiry, independent of the factory and transaction origin. No protocol token, pool, reward distributor, deployment ETH funding, or initialization calls."
+}
